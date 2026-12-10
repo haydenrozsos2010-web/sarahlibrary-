@@ -1,1 +1,155 @@
-doc
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Lost Kingdom: Skybound</title>
+<style>
+  :root { color-scheme: dark; --gold:#ffe08a; --cyan:#83f4ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#090d27; font-family:Georgia,serif; }
+  body { display:flex; align-items:center; justify-content:center; }
+  #gameWrap { position:relative; width:min(100vw, 1100px); height:min(100vh, 700px); aspect-ratio:16/10; }
+  canvas { width:100%; height:100%; display:block; background:#111b48; border:1px solid #7184bd55; box-shadow:0 0 50px #5a5dff33; }
+  #hud { position:absolute; inset:10px 12px auto 12px; display:flex; justify-content:space-between; align-items:flex-start; gap:8px; pointer-events:none; color:#fff; text-shadow:0 2px 5px #000; font: bold 13px system-ui,sans-serif; }
+  .pill { background:#101638bb; border:1px solid #b9c8ff55; border-radius:20px; padding:7px 11px; backdrop-filter:blur(5px); }
+  #message { position:absolute; left:50%; top:16%; transform:translateX(-50%); width:max-content; max-width:90%; text-align:center; color:#fff; text-shadow:0 3px 8px #000; font: bold 14px system-ui,sans-serif; pointer-events:none; }
+  #overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:18px; background:linear-gradient(#080d28aa,#090d27dd); }
+  .panel { max-width:540px; width:100%; text-align:center; padding:26px 24px; border:1px solid #b6caff88; border-radius:22px; background:linear-gradient(145deg,#20285beF,#111735f2); box-shadow:0 15px 60px #0009; color:#fff; }
+  h1 { margin:0 0 8px; font-size:clamp(27px,5vw,45px); color:var(--gold); text-shadow:0 3px 15px #ffc65b66; }
+  .sub { color:#c9d8ff; line-height:1.5; margin:8px 0 18px; font:14px system-ui,sans-serif; }
+  button { border:0; border-radius:14px; padding:12px 20px; background:linear-gradient(135deg,#ffe89b,#f3ad58); color:#302047; font-weight:900; font-size:15px; cursor:pointer; box-shadow:0 5px 0 #a76c49; }
+  button:active { transform:translateY(3px); box-shadow:0 2px 0 #a76c49; }
+  #touch { position:absolute; inset:auto 12px 12px; display:flex; justify-content:space-between; align-items:end; pointer-events:none; }
+  .cluster { display:flex; gap:10px; }
+  .touchBtn { pointer-events:auto; width:58px; height:58px; border-radius:18px; background:#111a43bb; color:#fff; border:1px solid #d7e5ff99; box-shadow:0 4px 0 #080d25; font: bold 22px system-ui,sans-serif; touch-action:none; user-select:none; }
+  #jump { width:76px; height:76px; border-radius:50%; background:#5947aacc; border-color:#e0d5ff; }
+  #smallHelp { position:absolute; bottom:9px; left:50%; transform:translateX(-50%); color:#e4eaffaa; font:11px system-ui,sans-serif; text-align:center; pointer-events:none; white-space:nowrap; }
+  @media (pointer:fine) { #touch { opacity:.35; } }
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <canvas id="game" width="960" height="600" aria-label="The Lost Kingdom Skybound platform game"></canvas>
+  <div id="hud">
+    <div class="pill" id="levelLabel">THE FLOATING ISLES</div>
+    <div class="pill" id="gemLabel">✦ 0 / 5</div>
+    <div class="pill" id="lifeLabel">♥ ♥ ♥</div>
+  </div>
+  <div id="message"></div>
+  <div id="smallHelp">Move: A / D or ← / → &nbsp; Jump: SPACE / W / ↑</div>
+  <div id="touch">
+    <div class="cluster">
+      <button class="touchBtn" id="left" aria-label="Move left">◀</button>
+      <button class="touchBtn" id="right" aria-label="Move right">▶</button>
+    </div>
+    <button class="touchBtn" id="jump" aria-label="Jump">↑</button>
+  </div>
+  <div id="overlay">
+    <div class="panel">
+      <h1 id="panelTitle">The Lost Kingdom:<br>Skybound</h1>
+      <div class="sub" id="panelText">A little wizard. A kingdom in the clouds. Five realms waiting to be restored.<br><br>Collect every crystal, reach the portal, and bring magic back to the Lost Kingdom.</div>
+      <button id="startBtn">BEGIN ADVENTURE</button>
+      <div class="sub" style="font-size:12px;margin-bottom:0">Keyboard and touch controls supported</div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+const W=960,H=600, overlay=document.getElementById('overlay');
+const titleEl=document.getElementById('panelTitle'), textEl=document.getElementById('panelText'), startBtn=document.getElementById('startBtn');
+const levelLabel=document.getElementById('levelLabel'), gemLabel=document.getElementById('gemLabel'), lifeLabel=document.getElementById('lifeLabel'), message=document.getElementById('message');
+const levels = [
+ {name:'THE FLOATING ISLES', subtitle:'The Floating Isles', gems:5, bg:['#101b4a','#5b4d9b'], platforms:[[0,540,190,60,'solid'],[230,465,125,18,'solid'],[405,390,120,18,'solid'],[575,320,115,18,'solid'],[745,405,105,18,'solid'],[865,500,95,100,'solid']], crystals:[[280,420],[455,345],[620,275],[790,360],[895,455]], enemies:[], portal:[890,445], moving:[], vanish:[]},
+ {name:'WHISPERING WOODS', subtitle:'Whispering Woods', gems:6, bg:['#092e3a','#315c79'], platforms:[[0,540,155,60,'solid'],[195,470,115,18,'solid'],[355,390,110,18,'moving'],[515,315,110,18,'solid'],[680,390,105,18,'vanish'],[835,480,125,120,'solid']], crystals:[[240,425],[400,345],[555,270],[720,345],[875,435],[100,495]], enemies:[[445,365,35,22,1.2]], portal:[895,425], moving:[2], vanish:[4]},
+ {name:'CRYSTAL CAVES', subtitle:'Crystal Caves', gems:6, bg:['#17153f','#493b83'], platforms:[[0,540,145,60,'solid'],[190,465,100,18,'vanish'],[340,385,100,18,'moving'],[500,300,100,18,'vanish'],[660,385,100,18,'moving'],[820,475,140,125,'solid']], crystals:[[230,420],[380,340],[540,255],[700,340],[865,430],[95,495]], enemies:[[365,360,35,22,1.5],[680,360,35,22,-1.4]], portal:[885,420], moving:[2,4], vanish:[1,3]},
+ {name:'DRAGON’S PASSAGE', subtitle:'Dragon’s Passage', gems:7, bg:['#321c43','#a34e62'], platforms:[[0,540,130,60,'solid'],[175,465,90,18,'moving'],[320,380,90,18,'vanish'],[465,300,95,18,'moving'],[615,375,90,18,'vanish'],[760,455,90,18,'moving'],[890,520,70,80,'solid']], crystals:[[210,420],[355,335],[510,255],[655,330],[800,410],[930,480],[80,495]], enemies:[[350,355,36,24,1.7],[630,350,36,24,-1.8]], portal:[925,465], moving:[1,3,5], vanish:[2,4]},
+ {name:'THE FORGOTTEN KINGDOM', subtitle:'The Forgotten Kingdom', gems:8, bg:['#17172f','#65517d'], platforms:[[0,540,120,60,'solid'],[160,470,85,18,'moving'],[295,390,85,18,'vanish'],[430,315,85,18,'moving'],[565,390,85,18,'vanish'],[700,315,85,18,'moving'],[830,410,75,18,'vanish'],[925,520,35,80,'solid']], crystals:[[195,425],[330,345],[465,270],[600,345],[735,270],[865,365],[940,480],[75,495]], enemies:[[300,360,36,23,1.8],[580,360,36,23,-2],[735,285,36,23,1.5]], portal:[935,465], moving:[1,3,5], vanish:[2,4,6], boss:true}
+];
+let levelIndex=0, player, platforms=[], crystals=[], enemies=[], portal, particles=[], lives=3, collected=0, running=false, gameState='intro', cameraX=0, tick=0, invuln=0, boss=null;
+const keys={left:false,right:false,jump:false};
+const levelWidth=1200;
+function makeLevel(i) {
+ const L=levels[i]; platforms=L.platforms.map((p,j)=>({x:p[0],y:p[1],w:p[2],h:p[3],type:p[4],baseX:p[0],baseY:p[1],phase:j*1.7,active:true,timer:0}));
+ crystals=L.crystals.map((p,j)=>({x:p[0],y:p[1],got:false,phase:j*1.3}));
+ enemies=L.enemies.map(e=>({x:e[0],y:e[1],w:e[2],h:e[3],vx:e[4],alive:true,min:e[0]-45,max:e[0]+75}));
+ portal={x:L.portal[0],y:L.portal[1],r:30,open:false};
+ player={x:45,y:470,vx:0,vy:0,w:28,h:42,onGround:false,face:1};
+ collected=0; particles=[]; invuln=70; cameraX=0;
+ boss=L.boss?{x:690,y:250,w:90,h:70,hp:5,dir:1,flash:0}:null;
+ updateHud();
+}
+function updateHud(){levelLabel.textContent=levels[levelIndex].name;gemLabel.textContent=`✦ ${collected} / ${crystals.length}`;lifeLabel.textContent='♥ '.repeat(lives).trim()||'♡';}
+function showPanel(title,txt,button='CONTINUE'){titleEl.innerHTML=title;textEl.innerHTML=txt;startBtn.textContent=button;overlay.style.display='flex';}
+function startGame(){overlay.style.display='none';running=true;gameState='play';makeLevel(levelIndex);message.textContent='Collect every crystal to open the portal!';}
+startBtn.addEventListener('click',()=>{if(gameState==='intro'){levelIndex=0;lives=3;startGame();}else if(gameState==='between'){levelIndex++;startGame();}else if(gameState==='over'){levelIndex=0;lives=3;startGame();}else if(gameState==='won'){levelIndex=0;lives=3;startGame();}});
+function keyDown(e){let k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowup',' ','a','d','w'].includes(k))e.preventDefault();if(k==='arrowleft'||k==='a')keys.left=true;if(k==='arrowright'||k==='d')keys.right=true;if(k==='arrowup'||k==='w'||k===' ')keys.jump=true;}
+function keyUp(e){let k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')keys.left=false;if(k==='arrowright'||k==='d')keys.right=false;if(k==='arrowup'||k==='w'||k===' ')keys.jump=false;}
+window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);
+function bindHold(id,key){const el=document.getElementById(id);const on=e=>{e.preventDefault();keys[key]=true;};const off=e=>{e.preventDefault();keys[key]=false;};el.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,off));}
+bindHold('left','left');bindHold('right','right');bindHold('jump','jump');
+function burst(x,y,color,n=12){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5-1,life:30+Math.random()*20,color,size:2+Math.random()*3});}
+function hurt(){if(invuln>0)return;lives--;updateHud();burst(player.x+14,player.y+20,'#ff9cbd',18);if(lives<=0){running=false;gameState='over';showPanel('The clouds grow quiet…','Your magic is not gone. Try again, little wizard.','TRY AGAIN');return;}respawn();}
+function respawn(){player.x=45;player.y=470;player.vx=0;player.vy=0;invuln=100;message.textContent='Back on your feet! Keep going!';}
+function nextLevel(){running=false;if(levelIndex===levels.length-1){gameState='won';showPanel('THE KINGDOM IS RESTORED!','You gathered the lost crystals and brought the ancient magic home. The skies shine again, thanks to you!','PLAY AGAIN');}else{gameState='between';showPanel('Realm restored! ✦',`You cleared <b>${levels[levelIndex].subtitle}</b>.<br><br>A new realm waits beyond the clouds…`,'NEXT LEVEL');}}
+function update(){
+ if(!running)return;tick++;
+ const L=levels[levelIndex];
+ platforms.forEach(p=>{if(p.type==='moving'){p.x=p.baseX+Math.sin(tick*.025+p.phase)*48;}if(p.type==='vanish'){p.timer++;p.active=(Math.floor((p.timer+p.phase*15)/100)%2===0);}});
+ if(keys.left){player.vx-=.62;player.face=-1;}if(keys.right){player.vx+=.62;player.face=1;}player.vx*=.82;player.vx=Math.max(-5.1,Math.min(5.1,player.vx));
+ if(keys.jump&&player.onGround){player.vy=-12.8;player.onGround=false;burst(player.x+14,player.y+42,'#c4eaff',5);}
+ player.vy=Math.min(player.vy+.55,14);
+ let oldY=player.y;player.x+=player.vx;player.y+=player.vy;player.x=Math.max(0,Math.min(levelWidth-player.w,player.x));
+ player.onGround=false;
+ for(const p of platforms){if(!p.active)continue;let prevBottom=oldY+player.h, newBottom=player.y+player.h;
+   if(player.vy>=0&&prevBottom<=p.y+7&&newBottom>=p.y&&player.x+player.w>p.x&&player.x<p.x+p.w){player.y=p.y-player.h;player.vy=0;player.onGround=true;if(p.type==='moving')player.x+=p.x-p.baseX;}
+ }
+ if(player.y>H+100)hurt();
+ crystals.forEach(c=>{if(!c.got&&Math.abs((player.x+player.w/2)-c.x)<24&&Math.abs((player.y+player.h/2)-c.y)<28){c.got=true;collected++;burst(c.x,c.y,'#8ffaff',16);updateHud();}});
+ enemies.forEach(e=>{if(!e.alive)return;e.x+=e.vx;if(e.x<e.min||e.x>e.max)e.vx*=-1;if(player.x+player.w>e.x&&player.x<e.x+e.w&&player.y+player.h>e.y&&player.y<e.y+e.h){if(player.vy>1&&player.y+player.h<e.y+e.h*.65){e.alive=false;player.vy=-8;burst(e.x+e.w/2,e.y,'#ffb2d0',14);}else hurt();}});
+ if(boss){boss.x+=Math.sin(tick*.025)*1.4;boss.y=245+Math.sin(tick*.045)*20;if(boss.flash>0)boss.flash--;if(player.x+player.w>boss.x&&player.x<boss.x+boss.w&&player.y+player.h>boss.y&&player.y<boss.y+boss.h){if(player.vy>1&&player.y+player.h<boss.y+boss.h*.55){boss.hp--;boss.flash=12;player.vy=-10;burst(boss.x+45,boss.y+30,'#ffd58c',20);if(boss.hp<=0){boss=null;burst(735,280,'#fff0a6',50);}}else hurt();}}
+ portal.open=collected===crystals.length;
+ if(portal.open&&Math.abs(player.x-portal.x)<38&&Math.abs(player.y-portal.y)<65){nextLevel();return;}
+ if(invuln>0)invuln--;
+ particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.08;p.life--;});particles=particles.filter(p=>p.life>0);
+ cameraX=Math.max(0,Math.min(levelWidth-W,player.x-W*.38));
+ message.textContent=portal.open?'The portal is open! Reach it!':`Find the crystals: ${collected}/${crystals.length}`+(boss?'  •  Defeat the guardian!':'');
+}
+function drawBackground(){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,levels[levelIndex].bg[0]);g.addColorStop(1,levels[levelIndex].bg[1]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // stars
+ for(let i=0;i<95;i++){let x=((i*137+40-cameraX*.12)%W+W)%W,y=(i*71)%430;ctx.globalAlpha=.25+.55*Math.abs(Math.sin(tick*.015+i));ctx.fillStyle='#fff';ctx.fillRect(x,y,2,2);}ctx.globalAlpha=1;
+ // distant floating islands
+ for(let i=0;i<7;i++){let x=((i*205-cameraX*.25+W*2)%(W+160))-80,y=120+(i*67)%210;ctx.fillStyle='#202c5c99';ctx.beginPath();ctx.ellipse(x,y,75,18,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(x-40,y+8);ctx.lineTo(x-18,y+55);ctx.lineTo(x+8,y+65);ctx.lineTo(x+42,y+8);ctx.fill();}
+}
+function roundRect(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}}
+function draw(){
+ ctx.clearRect(0,0,W,H);drawBackground();ctx.save();ctx.translate(-cameraX,0);
+ // platforms
+ platforms.forEach(p=>{if(!p.active)return;let fill=p.type==='vanish'?'#8e83bd':p.type==='moving'?'#5e9fba':'#568b83';roundRect(p.x,p.y,p.w,p.h,8,fill,'#c3e8d5');roundRect(p.x+5,p.y+3,p.w-10,5,3,'#c6f4cb');if(p.type==='vanish'){ctx.fillStyle='#e6d9ff';ctx.globalAlpha=.6;ctx.fillRect(p.x+10,p.y+8,p.w-20,2);ctx.globalAlpha=1;}});
+ // crystals
+ crystals.forEach(c=>{if(c.got)return;let bob=Math.sin(tick*.06+c.phase)*5;ctx.save();ctx.translate(c.x,c.y+bob);ctx.shadowBlur=20;ctx.shadowColor='#7ffaff';ctx.fillStyle='#a7fbff';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,0);ctx.lineTo(0,13);ctx.lineTo(-9,0);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(3,0);ctx.lineTo(0,5);ctx.closePath();ctx.fill();ctx.restore();});
+ // enemies
+ enemies.forEach(e=>{if(!e.alive)return;roundRect(e.x,e.y,e.w,e.h,9,'#a64f83','#ffd0eb');ctx.fillStyle='#fff';ctx.fillRect(e.x+8,e.y+7,5,5);ctx.fillRect(e.x+23,e.y+7,5,5);ctx.fillStyle='#342047';ctx.fillRect(e.x+10,e.y+8,2,3);ctx.fillRect(e.x+25,e.y+8,2,3);});
+ if(boss){ctx.save();ctx.translate(boss.x,boss.y);ctx.shadowBlur=24;ctx.shadowColor='#ff9e76';ctx.fillStyle=boss.flash?'#fff1ba':'#a54d68';ctx.beginPath();ctx.ellipse(45,39,46,34,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f8c2a1';ctx.beginPath();ctx.moveTo(12,16);ctx.lineTo(0,-10);ctx.lineTo(25,8);ctx.moveTo(72,16);ctx.lineTo(91,-10);ctx.lineTo(63,8);ctx.fill();ctx.fillStyle='#ffe6a0';ctx.fillRect(25,28,8,7);ctx.fillRect(57,28,8,7);ctx.restore();ctx.fillStyle='#fff';ctx.font='14px system-ui';ctx.fillText('GUARDIAN  '+boss.hp, boss.x-5,boss.y-15);}
+ // portal
+ ctx.save();ctx.translate(portal.x,portal.y);ctx.shadowBlur=portal.open?32:8;ctx.shadowColor=portal.open?'#9afaff':'#8d72c9';ctx.strokeStyle=portal.open?'#a5ffff':'#7d70a8';ctx.lineWidth=8;ctx.beginPath();ctx.ellipse(0,0,24,39,0,0,Math.PI*2);ctx.stroke();ctx.fillStyle=portal.open?'#83dfff66':'#4a3d7766';ctx.beginPath();ctx.ellipse(0,0,17,32,0,0,Math.PI*2);ctx.fill();ctx.restore();
+ // wizard shadow and body
+ ctx.save();ctx.translate(player.x+player.w/2,player.y+player.h/2);if(invuln>0&&Math.floor(tick/5)%2===0)ctx.globalAlpha=.45;
+ ctx.fillStyle='#11152c';ctx.beginPath();ctx.ellipse(0,20,15,4,0,0,Math.PI*2);ctx.fill();
+ roundRect(-10,-4,20,25,7,'#5749a8','#c5baff');ctx.fillStyle='#e9c6a9';ctx.beginPath();ctx.arc(0,-12,10,0,Math.PI*2);ctx.fill();
+ // wizard hat
+ ctx.fillStyle='#39316e';ctx.beginPath();ctx.moveTo(-16,-17);ctx.lineTo(1,-43);ctx.lineTo(15,-17);ctx.closePath();ctx.fill();ctx.fillStyle='#8b78d8';ctx.fillRect(-16,-19,32,5);
+ ctx.fillStyle='#fff';ctx.fillRect(player.face*3-2,-14,3,3);
+ ctx.strokeStyle='#f8d889';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(player.face*10,2);ctx.lineTo(player.face*18,15);ctx.stroke();ctx.fillStyle='#fff0a8';ctx.beginPath();ctx.arc(player.face*19,16,4,0,Math.PI*2);ctx.fill();
+ ctx.restore();ctx.restore();
+ // particles screen
+ particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life/45);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x-cameraX,p.y,p.size,0,Math.PI*2);ctx.fill();});ctx.globalAlpha=1;
+}
+function loop(){update();draw();requestAnimationFrame(loop);}
+makeLevel(0);running=false;loop();
+})();
+</script>
+</body>
+</html>
